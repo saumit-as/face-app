@@ -16,8 +16,8 @@ const PlayerArea: React.FC<PlayerAreaProps> = ({ name, score, dice, isLocalPlaye
     <div className="dice-container">
       <div className="face-layout-container">
         <div className="eyes-container">
-          <Die type="eye" face={dice.rightEye} isLocal={isLocalPlayer} onRoll={onRollDie!} dieKey="rightEye" />
           <Die type="eye" face={dice.leftEye} isLocal={isLocalPlayer} onRoll={onRollDie!} dieKey="leftEye" />
+          <Die type="eye" face={dice.rightEye} isLocal={isLocalPlayer} onRoll={onRollDie!} dieKey="rightEye" />
 
         </div>
         <div className="mouth-container">
