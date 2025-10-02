@@ -1,26 +1,216 @@
 @import "tailwindcss";
-
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --board-bg: #f0f0f0;
+  --die-bg: #ffffff;
+  --die-shadow: rgba(0, 0, 0, 0.2);
+  --text-color: #333;
+  --accent-color: #007bff;
+  --opponent-color: #e9ecef;
+  --win-color: #28a745;
+  --lose-color: #dc3545;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+      Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  margin: 0;
+  background-color: var(--board-bg);
+  color: var(--text-color);
+  overflow: hidden;
+}
+
+main {
+  width: 100%;
+  max-width: 800px;
+  padding: 20px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.player-area {
+  background: var(--opponent-color);
+  border-radius: 12px;
+  padding: 15px;
+  margin: 10px 0;
+  border: 2px solid transparent;
+}
+
+.local-player {
+  background: white;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.dice-container {
+  display: flex; /* Keep flex for PlayerArea around the face layout */
+  justify-content: center;
+  gap: 20px; /* Keep gap for spacing */
+  margin: 20px 0;
+  /* Remove if it interferes with new layout */
+  /* flex-direction: column; */ 
+}
+.die {
+  width: 80px;
+  height: 80px;
+  background-color: var(--die-bg);
+  border-radius: 10px;
+  box-shadow: 0 4px 6px var(--die-shadow);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  transition: transform 0.1s ease;
+}
+
+.local-player .die {
+  cursor: pointer;
+}
+
+.local-player .die:hover {
+  transform: translateY(-5px) scale(1.05);
+}
+
+.die.rolling {
+  animation: roll 0.5s ease-out;
+}
+
+@keyframes roll {
+  0% { transform: rotate(0deg) scale(1); }
+  50% { transform: rotate(180deg) scale(1.2); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+.target-card-area {
+  margin: 30px 0;
+}
+
+.target-card-area h2 {
+  margin-bottom: 10px;
+}
+
+.target-card {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  max-width: 350px;
+  margin: auto;
+}
+
+.game-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  color: white;
+  z-index: 100;
+}
+
+.overlay-box {
+  background-color: #fff;
+  padding: 30px;
+  border-radius: 10px;
+  color: var(--text-color);
+  max-width: 90%;
+}
+
+input, button {
+  font-size: 1em;
+  padding: 10px;
+  margin: 5px;
+  border-radius: 5px;
+  border: 1px solid #ccc;
+}
+
+button {
+  background-color: var(--accent-color);
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+
+button:hover {
+  opacity: 0.9;
+}
+
+.game-id-display {
+  margin-top: 15px;
+  font-weight: bold;
+  background: #eee;
+  padding: 10px;
+  border-radius: 5px;
+  user-select: text;
+  word-break: break-all;
+}
+      
+h2, h3 {
+  margin-top: 0;
+}
+
+.score {
+  font-size: 1.2em;
+  font-weight: bold;
+}
+
+/* New styles for the face layout */
+.face-layout-container {
+  display: flex;
+  flex-direction: column; /* Stack eyes above mouth */
+  align-items: center; /* Center horizontally */
+  gap: 10px; /* Space between eyes and mouth */
+}
+
+.eyes-container {
+  display: flex;
+  justify-content: center;
+  gap: 20px; /* Space between the two eye dice */
+}
+
+.mouth-container {
+  display: flex; /* To center the single mouth die */
+  justify-content: center;
+}
+
+
+/* Adjustments for the target card for the new layout */
+.target-card {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  /* Remove gap and flex-direction from here, as face-layout-container handles it */
+  /* gap: 10px; */
+  /* flex-direction: column; */ 
+  background: #fff;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+  max-width: 350px;
+  margin: auto;
+}
+
+/* Ensure individual die sizing is consistent */
+.die {
+  width: 80px;
+  height: 80px;
+  background-color: var(--die-bg);
+  border-radius: 10px;
+  box-shadow: 0 4px 6px var(--die-shadow);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  transition: transform 0.1s ease;
 }

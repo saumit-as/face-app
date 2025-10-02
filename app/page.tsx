@@ -1,103 +1,184 @@
-import Image from "next/image";
+"use client";
+import { useState, useEffect } from "react";
+import { db } from "@/lib/firebase";
+import { doc, setDoc, getDoc, onSnapshot, updateDoc, DocumentData } from "firebase/firestore";
+import type { GameData, PlayerId, EyeFace, MouthFace, DiceState, DieKey } from "@/types/game";
 
-export default function Home() {
+import GameSetup from "@/components/GameSetup";
+import StatusOverlay from "@/components/StatusOverlay";
+import PlayerArea from "@/components/PlayerArea";
+import Die from "@/components/Die";
+
+// --- Constants and Helpers ---
+const EYE_FACES: EyeFace[] = ['open', 'wink', 'happy', 'dizzy', 'left', 'closed'];
+const MOUTH_FACES: MouthFace[] = ['smile', 'frown', 'open', 'grin', 'straight', 'tongue'];
+
+const getRandomFace = (type: 'eye' | 'mouth'): EyeFace | MouthFace => {
+  const faces = type === 'eye' ? EYE_FACES : MOUTH_FACES;
+  return faces[Math.floor(Math.random() * faces.length)];
+};
+
+const generateUniqueId = (): string => Math.random().toString(36).substring(2, 8).toUpperCase();
+
+// --- Main Page Component ---
+export default function HomePage() {
+  const [gameId, setGameId] = useState<string | null>(null);
+  const [gameData, setGameData] = useState<GameData | null>(null);
+  const [localPlayerId, setLocalPlayerId] = useState<PlayerId | null>(null);
+
+  useEffect(() => {
+    if (!gameId) return;
+
+    const gameRef = doc(db, "games", gameId);
+    const unsubscribe = onSnapshot(gameRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const data = docSnap.data() as GameData;
+        setGameData(data);
+        // De-coupled win check from the snapshot listener to prevent race conditions
+      } else {
+        alert("Game not found or has been deleted.");
+        setGameId(null);
+        setGameData(null);
+      }
+    });
+
+    return () => unsubscribe(); // Cleanup listener on unmount
+  }, [gameId]);
+
+  const handleCreateGame = async (): Promise<string> => {
+    const newGameId = generateUniqueId();
+    setGameId(newGameId);
+    setLocalPlayerId('player1');
+    const initialDice: DiceState = {
+      leftEye: getRandomFace('eye') as EyeFace,
+      rightEye: getRandomFace('eye') as EyeFace,
+      mouth: getRandomFace('mouth') as MouthFace,
+    };
+    const newGameData: GameData = {
+      players: {
+        player1: { connected: true, dice: initialDice },
+        player2: { connected: false, dice: initialDice },
+      },
+      targetFace: {
+        leftEye: getRandomFace('eye') as EyeFace,
+        rightEye: getRandomFace('eye') as EyeFace,
+        mouth: getRandomFace('mouth') as MouthFace,
+      },
+      status: 'waiting',
+      winner: null,
+      scores: { player1: 0, player2: 0 },
+      roundStarter: 'player1'
+    };
+    await setDoc(doc(db, "games", newGameId), newGameData);
+    return newGameId;
+  };
+
+  const handleJoinGame = async (idToJoin: string) => {
+    if (!idToJoin) return alert("Please enter a Game ID.");
+    const gameRef = doc(db, "games", idToJoin);
+    const gameSnap = await getDoc(gameRef);
+    if (!gameSnap.exists()) return alert("Game not found!");
+    
+    const data = gameSnap.data() as GameData;
+    if (data.players.player2.connected) return alert("Game is full!");
+    
+    await updateDoc(gameRef, {
+      'players.player2.connected': true,
+      status: 'active',
+    });
+    setLocalPlayerId('player2');
+    setGameId(idToJoin);
+  };
+  
+  const handleRollDie = async (dieKey: DieKey) => {
+    if (!gameData || gameData.status !== 'active' || !localPlayerId) return;
+    
+    const newFace = dieKey.includes('Eye') ? getRandomFace('eye') : getRandomFace('mouth');
+    const updatePath = `players.${localPlayerId}.dice.${dieKey}`;
+    
+    // Create a temporary updated data object to check for a win immediately
+    const tempGameData = JSON.parse(JSON.stringify(gameData));
+    tempGameData.players[localPlayerId].dice[dieKey] = newFace;
+
+    // Check for win condition based on this prospective roll
+    const myDice = tempGameData.players[localPlayerId].dice;
+    const { targetFace } = tempGameData;
+
+    if (myDice.leftEye === targetFace.leftEye && myDice.rightEye === targetFace.rightEye && myDice.mouth === targetFace.mouth) {
+      const newScore = gameData.scores[localPlayerId] + 1;
+      await updateDoc(doc(db, "games", gameId!), {
+        [updatePath]: newFace,
+        status: 'roundOver',
+        winner: localPlayerId,
+        [`scores.${localPlayerId}`]: newScore,
+      });
+    } else {
+      // If not a win, just update the die
+      await updateDoc(doc(db, "games", gameId!), { [updatePath]: newFace });
+    }
+  };
+  
+  const handleNextRound = async () => {
+    if (!gameData) return;
+    const nextStarter = gameData.roundStarter === 'player1' ? 'player2' : 'player1';
+    await updateDoc(doc(db, "games", gameId!), {
+      targetFace: {
+        leftEye: getRandomFace('eye'),
+        rightEye: getRandomFace('eye'),
+        mouth: getRandomFace('mouth'),
+      },
+      status: 'active',
+      winner: null,
+      roundStarter: nextStarter,
+    });
+  };
+
+  if (!gameId || !gameData) {
+    return <GameSetup onCreate={handleCreateGame} onJoin={handleJoinGame} />;
+  }
+
+  const opponentPlayerId = localPlayerId === 'player1' ? 'player2' : 'player1';
+  
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+    <div>
+      <StatusOverlay 
+        status={gameData.status} 
+        winner={gameData.winner} 
+        localPlayerId={localPlayerId}
+        onNextRound={handleNextRound}
+        roundStarter={gameData.roundStarter}
+        gameId={gameId}
+      />
+      
+      <PlayerArea
+        name="Opponent"
+        score={gameData.scores[opponentPlayerId]}
+        dice={gameData.players[opponentPlayerId].dice}
+        isLocalPlayer={false}
+      />
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+      <div className="target-card-area">
+        <h2>Match This Face!</h2>
+        <div className="target-card">
+          <div className="face-layout-container">
+            <div className="eyes-container">
+              <Die type="eye" face={gameData.targetFace.leftEye} isLocal={false} onRoll={()=>{}} dieKey="leftEye" />
+              <Die type="eye" face={gameData.targetFace.rightEye} isLocal={false} onRoll={()=>{}} dieKey="rightEye" />
+            </div>
+            <div className="mouth-container">
+              <Die type="mouth" face={gameData.targetFace.mouth} isLocal={false} onRoll={()=>{}} dieKey="mouth" />
+            </div>
+          </div>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      </div>
+
+      <PlayerArea
+        name="You"
+        score={gameData.scores[localPlayerId!]}
+        dice={gameData.players[localPlayerId!].dice}
+        isLocalPlayer={true}
+        onRollDie={handleRollDie}
+      />
     </div>
   );
 }
